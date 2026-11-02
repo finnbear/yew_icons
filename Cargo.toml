@@ -2,8 +2,9 @@
 name = "yew_icons"
 authors = ["Finn Bear"]
 license = "MIT"
-version = "0.10.0"
+version = "0.10.1"
 edition = "2021"
+rust-version = "1.84"
 repository = "https://github.com/finnbear/yew_icons/"
 description = "Easily include a variety of SVG icons into your Yew app"
 exclude = [
@@ -18,7 +19,10 @@ exclude = [
     "/extra",
     "/docs",
     "/test-app",
-    "svgo.config.js"
+    "svgo.config.js",
+    "svgo.precision.config.js",
+    "/size-test",
+    "/.svgo"
 ]
 
 [[bin]]
@@ -50,7 +54,9 @@ yew_icons = { path = ".", features = ["lucide"]}
 [features]
 default = []
 _generator = ["quote", "convert_case", "proc-macro2", "regex", "base64", "tempfile", "rayon", "indicatif"]
-_enumerate_icon_data = []
+_enumerate_icon_data = ["debug_names"]
+# Include icon names in the binary, so that `Debug` prints them.
+debug_names = []
 _testing = ["yew/ssr", "_enumerate_icon_data"]
 bootstrap = []
 extra = []

@@ -4,3 +4,6 @@ docs/
 dist
 .idea
 *.xml
+/src/generated.new
+/.svgo
+/size-test

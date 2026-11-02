@@ -17,14 +17,24 @@ fn main() {
     let height_regex = Regex::new(r##"[^-]height="[0-9a-z]*""##).unwrap();
     let role_regex = Regex::new(r##"[^-]role="[a-z]*""##).unwrap();
     let class_regex = Regex::new(r##"class="[A-Za-z0-9-_ ]*""##).unwrap();
-    let text_regex = Regex::new(r##">(\s*[a-zA-Z.\-]+[a-zA-Z. \-]*)<"##).unwrap();
+    let view_box_regex = Regex::new(r##"viewBox="([^"]*)""##).unwrap();
     let title_regex = Regex::new(r##"<title>.+</title>"##).unwrap();
     let desc_regex = Regex::new(r##"<desc>.+</desc>"##).unwrap();
     let comment_regex = Regex::new(r##"<!--(.*?)-->"##).unwrap();
     let clip_path_regex = Regex::new(r##"clip-path="url\(#.+\)" "##).unwrap();
 
-    remove_dir_all("src/generated").unwrap();
-    create_dir_all("src/generated").unwrap();
+    // Fail fast, rather than once per icon.
+    match Command::new(svgo()).arg("--version").output() {
+        Ok(output) if output.status.success() => {}
+        _ => panic!(
+            "couldn't run `{}`: use `make generate`, which installs it, or set SVGO to its path",
+            svgo()
+        ),
+    }
+
+    // Generate into a new directory, replacing the old one only on success.
+    let _ = remove_dir_all("src/generated.new");
+    create_dir_all("src/generated.new").unwrap();
 
     let mb = indicatif::MultiProgress::new();
 
@@ -88,10 +98,16 @@ fn main() {
                 let svg = svg.replace("xlink:href", "href");
                 let svg = svg.replace(r#"xmlns:xlink="http://www.w3.org/1999/xlink""#, "");
 
-                let svg = if true || feature_name == "lucide" {
-                    optimize(&svg)
-                } else {
+                let svg = optimize(&svg, "./svgo.config.js", 4);
+
+                // Lossy but visually lossless (checked by rendering in Chromium): round
+                // coordinates to at most 1/500th of the viewBox, which saves a lot of space.
+                // Not for stroked icons, since svgo breaks their dots (zero-length segments).
+                let svg = if svg.contains("stroke") {
                     svg
+                } else {
+                    let view_box = &view_box_regex.captures(&svg).expect(&path)[1];
+                    optimize(&svg, "./svgo.precision.config.js", view_box_precision(view_box))
                 };
 
                 bar.inc(1);
@@ -124,11 +140,6 @@ fn main() {
                 // Yew's [`html!`] macro doesn't support comments.
                 let remainder = comment_regex.replace_all(&remainder, "").into_owned();
 
-                // Yew's [`html!`] macro requires quoted, bracketed strings.
-                let remainder = text_regex
-                    .replace_all(&remainder, r##">{"$1"}<"##)
-                    .into_owned();
-
                 let mut replacement = format!(
                     r#"xmlns="http://www.w3.org/2000/svg""#,
                 );
@@ -153,17 +164,17 @@ fn main() {
 
                 let constant_name = name.to_case(Case::UpperSnake);
 
-                let ret: Box<dyn Fn() -> (TokenStream, TokenStream) + Send> = Box::new(move || {
+                let ret: Box<dyn Fn() -> (TokenStream, TokenStream, TokenStream) + Send> = Box::new(move || {
                     let mut parse: &str = first_tag.as_str();
                     parse = parse.strip_prefix("<svg").unwrap();
                     parse = parse.strip_suffix(">").unwrap();
     
-                    let mut view_box_attr = quote!{None};
-                    let mut fill_attr = quote!{None};
-                    let mut stroke_attr = quote!{None};
-                    let mut stroke_width_attr = quote!{None};
-                    let mut stroke_linecap_attr = quote!{None};
-                    let mut stroke_linejoin_attr = quote!{None};
+                    let mut view_box_attr = None;
+                    let mut fill_attr = None;
+                    let mut stroke_attr = None;
+                    let mut stroke_width_attr = None;
+                    let mut stroke_linecap_attr = None;
+                    let mut stroke_linejoin_attr = None;
                     let src_attr = remainder.trim();
     
                     loop {
@@ -195,26 +206,44 @@ fn main() {
                         };
     
                         if let Some(attr) = attr {
-                            *attr = quote!{Some(#value)};
+                            *attr = Some(value);
                         }
                     }
-    
+
+                    let view_box = view_box_attr.expect(&constant_name);
+                    // See `Paint` in `lib.rs`.
+                    let paint = match (
+                        fill_attr,
+                        stroke_attr,
+                        stroke_width_attr,
+                        stroke_linecap_attr,
+                        stroke_linejoin_attr,
+                    ) {
+                        (Some("currentColor"), None, None, None, None) => "Fill",
+                        (Some("none"), Some("currentColor"), Some("2"), Some("round"), Some("round")) => "Stroke2Round",
+                        (Some("none"), Some("currentColor"), Some("1.5"), None, None) => "Stroke1_5",
+                        (None, None, None, None, None) => "None",
+                        other => panic!("{constant_name}: add a Paint variant for {other:?}"),
+                    };
+                    let paint = to_ident(paint);
+
                     let constant = to_ident(&constant_name);
 
-                    let icon_data_item = quote! {
-                        pub const #constant: Self = {
-                            Self {
-                                collection: &COLLECTION,
-                                name: #icon_name,
-                                view_box: #view_box_attr,
-                                fill: #fill_attr,
-                                stroke: #stroke_attr,
-                                stroke_width: #stroke_width_attr,
-                                stroke_linecap: #stroke_linecap_attr,
-                                stroke_linejoin: #stroke_linejoin_attr,
-                                src: #src_attr,
-                            }
+                    // A `static`, rather than a `const` with the data inline, so it's
+                    // included at most once, even if multiple crates use it.
+                    let static_item = quote! {
+                        static #constant: crate::IconDataInner = crate::IconDataInner {
+                            collection: &COLLECTION,
+                            #[cfg(feature = "debug_names")]
+                            name: #icon_name,
+                            view_box: #view_box,
+                            paint: crate::Paint::#paint,
+                            src: #src_attr,
                         };
+                    };
+
+                    let icon_data_item = quote! {
+                        pub const #constant: Self = Self(&#constant);
                     };
     
                     let enumerate_item = quote! {
@@ -222,16 +251,18 @@ fn main() {
                         Self::#constant,
                     };
     
-                    (icon_data_item, enumerate_item)
+                    (static_item, icon_data_item, enumerate_item)
                 });
                 ret
             })
-            .collect::<Vec<Box<dyn Fn() -> (TokenStream, TokenStream) + Send>>>();
+            .collect::<Vec<Box<dyn Fn() -> (TokenStream, TokenStream, TokenStream) + Send>>>();
 
         bar.finish();
 
+        let mut statics = Vec::new();
         for func in items {
-            let (icon_data_item, enumerate_item) = func();
+            let (static_item, icon_data_item, enumerate_item) = func();
+            statics.push(static_item);
             icon_data.push(icon_data_item);
             enumerate.push(enumerate_item);
         }
@@ -249,13 +280,15 @@ fn main() {
                 license: #license,
             };
 
+            #(#statics)*
+
             impl crate::IconData {
                 #(#icon_data)*
             }
         };
 
         let output = reformat(tokens.to_string(), true).unwrap();
-        write(format!("src/generated/{}.rs", feature_name), output).unwrap();
+        write(format!("src/generated.new/{}.rs", feature_name), output).unwrap();
 
         features.push(feature_name);
     };
@@ -352,6 +385,8 @@ fn main() {
 
     let output = reformat(tokens.to_string(), false).unwrap();
 
+    remove_dir_all("src/generated").unwrap();
+    std::fs::rename("src/generated.new", "src/generated").unwrap();
     write("src/generated.rs", output).unwrap();
 
     features.sort_unstable_by_key(|feature| feature.clone());
@@ -380,21 +415,36 @@ fn reformat(text: impl std::fmt::Display, included: bool) -> Result<String, Stri
     Ok(format!("{} {}\n\n{}", prefix, preamble, stdout))
 }
 
-fn optimize(svg: &str) -> String {
+/// Number of decimal places for steps of at most 1/500th of the viewBox.
+fn view_box_precision(view_box: &str) -> u32 {
+    let size = view_box
+        .split_whitespace()
+        .skip(2)
+        .map(|n| n.parse::<f64>().unwrap())
+        .fold(0.0, f64::max);
+    (500.0 / size).log10().ceil().max(0.0) as u32
+}
+
+/// The `svgo` command, overridable with the `SVGO` environment variable.
+fn svgo() -> String {
+    std::env::var("SVGO").unwrap_or_else(|_| "svgo".to_owned())
+}
+
+fn optimize(svg: &str, config: &str, precision: u32) -> String {
     let mut input = tempfile::NamedTempFile::new().unwrap();
     let output = tempfile::NamedTempFile::new().unwrap();
 
     input.as_file_mut().write_all(svg.as_bytes()).unwrap();
     //input.as_file_mut().flush().unwrap();
 
-    let mut command = Command::new("svgo");
+    let mut command = Command::new(svgo());
     command
         .arg("--config")
-        .arg("./svgo.config.js")
+        .arg(config)
         .arg("--input")
         .arg(input.path())
         .arg("-p")
-        .arg("4")
+        .arg(precision.to_string())
         .arg("--multipass")
         .arg("--output")
         .arg(output.path());

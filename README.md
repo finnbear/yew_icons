@@ -71,6 +71,9 @@ Each icon collection must be included with the corresponding feature flag, such 
 By default, no collections or icons are included. Be warned that including too many icons may result in a `.wasm` binary
 that some WebAssembly engines refuse to load, especially in debug mode (see <https://github.com/rustwasm/wasm-pack/issues/981>).
 
+To save space, icon names aren't included in the binary, so `IconData`'s `Debug` implementation doesn't print them. Enable the
+`debug_names` feature to include them.
+
 ## License
 
 Code is licensed under either of
@@ -103,12 +106,10 @@ git submodule update --init --recursive
 # 2. update a submodule to latest commit in remote branch:
 git submodule update --remote bootstrap
 
-# 3. generate the icons, writing the feature flags to a file:
-cargo run --features="generator" > generated_feature_flags.txt
+# 3. generate the icons (installs svgo locally, which requires npm), printing the feature flags:
+make generate
 
-# 4. reformat the feature flags onto separate lines (choose your own adventure, e.g. vim macros)
-
-# 5. copy the feature flags from generated_feature_flags.txt to the Cargo.toml
+# 4. copy any new feature flags to the Cargo.toml
 ```
 
 PR's ideally shouldn't include non-trivial amounts of generated file diffs. Merging and then generating is much easier to review than thousands of generated files.
