@@ -17,5 +17,7 @@ submodules:
 
 test:
 	cargo test --features _testing,lucide
+	# With leafy (not the doc tests, written for yew).
+	cargo test --lib --no-default-features --features leafy,_testing,lucide
 
 .PHONY: generate svgo submodules test

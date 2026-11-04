@@ -1,5 +1,11 @@
 #![doc = include_str!("../README.md")]
 
+// With the `leafy` feature, leafy under yew's name.
+#[cfg(feature = "leafy")]
+extern crate leafy as yew;
+#[cfg(not(any(feature = "yew", feature = "leafy", feature = "_generator")))]
+compile_error!("enable the `yew` (default) or `leafy` feature");
+
 #[cfg(not(feature = "_generator"))]
 mod generated;
 
@@ -215,7 +221,7 @@ mod test {
     #[tokio::test]
     async fn test() {
         let data = IconData::LUCIDE_BEAKER;
-        let renderer = yew::ServerRenderer::<Icon>::with_props(move || IconProps {
+        let props = move || IconProps {
             data,
             width: "2em".into(),
             height: "3em".into(),
@@ -225,9 +231,15 @@ mod test {
             style: None,
             title: None,
             role: Some("presentation".into()),
-        });
+        };
 
-        let rendered = renderer.render().await;
+        // (Leafy's server renderer is synchronous, and takes the props.)
+        #[cfg(not(feature = "leafy"))]
+        let rendered = yew::ServerRenderer::<Icon>::with_props(props)
+            .render()
+            .await;
+        #[cfg(feature = "leafy")]
+        let rendered = yew::ServerRenderer::<Icon>::with_props(props()).render();
 
         assert!(rendered.contains("2em"), "{data:?} {}", rendered);
         assert!(rendered.contains("3em"), "{data:?} {}", rendered);

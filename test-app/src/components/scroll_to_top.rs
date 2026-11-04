@@ -33,10 +33,8 @@ pub fn ScrollToTop(props: &ScrollToTopProps) -> Html {
                     if !*visible {
                         visible.set(true);
                     }
-                } else {
-                    if *visible {
-                        visible.set(false);
-                    }
+                } else if *visible {
+                    visible.set(false);
                 }
             });
 

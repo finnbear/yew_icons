@@ -2,11 +2,11 @@
 name = "yew_icons"
 authors = ["Finn Bear"]
 license = "MIT"
-version = "0.10.1"
+version = "0.11.0"
 edition = "2021"
 rust-version = "1.84"
 repository = "https://github.com/finnbear/yew_icons/"
-description = "Easily include a variety of SVG icons into your Yew app"
+description = "Easily include a variety of SVG icons into your Yew (or leafy) app"
 exclude = [
     "/bootstrap",
     "/feather",
@@ -33,7 +33,8 @@ required-features = ["_generator"]
 [dependencies]
 yew = { version = "0.23", features = [
     "csr"
-] } #git = "https://github.com/yewstack/yew"}
+], optional = true } #git = "https://github.com/yewstack/yew"}
+leafy = { version = "0.1", optional = true }
 quote = { version = "1.0", optional = true }
 convert_case = { version = "0.5", optional = true }
 proc-macro2 = { version = "1.0", optional = true }
@@ -52,12 +53,15 @@ yew = { version = "0.23", features = [
 yew_icons = { path = ".", features = ["lucide"]}
 
 [features]
-default = []
+default = ["yew"]
+# Yew (the default), or leafy instead (with both, leafy).
+yew = ["dep:yew"]
+leafy = ["dep:leafy"]
 _generator = ["quote", "convert_case", "proc-macro2", "regex", "base64", "tempfile", "rayon", "indicatif"]
 _enumerate_icon_data = ["debug_names"]
 # Include icon names in the binary, so that `Debug` prints them.
 debug_names = []
-_testing = ["yew/ssr", "_enumerate_icon_data"]
+_testing = ["yew?/ssr", "_enumerate_icon_data"]
 bootstrap = []
 extra = []
 feather = []

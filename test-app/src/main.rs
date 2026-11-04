@@ -8,7 +8,7 @@ use yew_icons::{Icon, IconData};
 
 #[function_component]
 fn App() -> Html {
-    let query = use_state(|| String::new());
+    let query = use_state(String::new);
 
     let oninput = {
         let query = query.clone();

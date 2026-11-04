@@ -38,7 +38,7 @@ Use the [gallery](https://finnbear.github.io/yew_icons/) to find icons you like,
 # If still using yew 0.22, use yew_icons 0.9.0
 
 [dependencies]
-yew_icons = {version = "0.10", features = ["lucide"]}
+yew_icons = {version = "0.11", features = ["lucide"]}
 ```
 
 Then, add an `<Icon>` component with the corresponding icon data, optionally specifying a `width`, `height`, and/or `onclick` callback.
@@ -59,6 +59,15 @@ let _ = html!{
 ![example image](assets/example.png)
 
 Note: The icons will inherit their parent's CSS `color`.
+
+## Leafy
+
+Supports [leafy](https://github.com/finnbear/leafy) instead of Yew (the
+default):
+
+```toml
+yew_icons = { version = "0.11", default-features = false, features = ["leafy", "lucide"] }
+```
 
 ## 0.9.0 breaking change
 

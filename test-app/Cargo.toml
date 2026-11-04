@@ -11,7 +11,8 @@ incremental = true
 opt-level = "s"
 
 [dependencies]
-yew = { version = "0.23" }
+# Leafy, under yew's name.
+yew = { package = "leafy", version = "0.1" }
 enum-iterator = "0.7"
 web-sys = { version = "0.3.70", features = [
     "Clipboard",
@@ -29,6 +30,7 @@ gloo-storage = "0.2.2"
 # you must omit that attribute e.g. import `yew_icons = {version = "0.1.1", features = ["FeatherArrowDownCircle"]}`.
 # That way, cargo will download the crate instead of looking in a directory where it doesn't exist.
 yew_icons = { path = "..", default-features = false, features = [
+    "leafy",
     "_enumerate_icon_data",
     "bootstrap",
     "extra",
